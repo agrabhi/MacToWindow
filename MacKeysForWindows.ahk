@@ -1,0 +1,778 @@
+﻿#Requires AutoHotkey v2.0
+#SingleInstance Force
+#UseHook True
+
+; =============================================================================
+;  MacKeysForWindows for Windows: use macOS keyboard shortcuts on Windows
+; -----------------------------------------------------------------------------
+;  PC keyboard mode (default):    Alt  = ⌘ Command     Win = ⌥ Option
+;  Apple keyboard mode:           ⌘ (Win) = ⌘ Command  ⌥ (Alt) = ⌥ Option
+;  Control is Control in both modes.
+;
+;  Tray icon -> cheat sheet, keyboard layout, options, start with Windows.
+;  Ctrl+Alt+Shift+M pauses/resumes all remapping.
+;  Settings live in MacKeysForWindows.ini next to this file ([Custom] adds your own).
+; =============================================================================
+
+APP_NAME    := "MacKeys for Windows"
+APP_VERSION := "1.0.0"
+INI         := A_ScriptDir "\MacKeysForWindows.ini"
+STARTUP_LNK := A_Startup "\" APP_NAME ".lnk"
+ENABLED_ITEM := "Enabled`tCtrl+Alt+Shift+M"
+
+SendMode "Input"
+SetTitleMatchMode 2
+A_MenuMaskKey := "vkE8"     ; stops a lone Alt/Win tap from opening menus / Start after a remap
+InstallKeybdHook
+InstallMouseHook
+
+FIRST_RUN := EnsureIni()
+
+KEYBOARD     := (IniRead(INI, "General", "Keyboard", "PC") = "Apple") ? "Apple" : "PC"
+OPT_TEXT     := IniRead(INI, "General", "OptionTextNav", KEYBOARD = "Apple" ? 1 : 0) = 1
+EMACS        := IniRead(INI, "General", "EmacsKeys", 0) = 1
+CMD_CLICK    := IniRead(INI, "General", "CmdClick", 1) = 1
+ENTER_RENAME := IniRead(INI, "General", "EnterRenames", 0) = 1
+EXCLUDED     := ParseList(IniRead(INI, "Exclude", "Processes", ""))
+
+; Modifier symbols used to build AutoHotkey hotkey names
+CMD := (KEYBOARD = "Apple") ? "#" : "<!"     ; left Alt only, so AltGr keeps working
+OPT := (KEYBOARD = "Apple") ? "!" : "#"
+
+PHYS := Map("cmd",   KEYBOARD = "Apple" ? "⌘ Cmd" : "Alt",
+            "opt",   KEYBOARD = "Apple" ? "⌥ Option" : "Win",
+            "ctrl",  "Ctrl",
+            "shift", "Shift")
+
+TERMINALS  := ["WindowsTerminal.exe", "mintty.exe", "wezterm-gui.exe", "alacritty.exe",
+               "ConEmu.exe", "ConEmu64.exe", "Hyper.exe", "Tabby.exe", "kitty.exe", "putty.exe"]
+BROWSERS   := ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe",
+               "vivaldi.exe", "arc.exe", "zen.exe", "librewolf.exe", "waterfox.exe", "floorp.exe"]
+REDO_SHIFT := ["Photoshop.exe", "Illustrator.exe", "InDesign.exe", "AfterFX.exe",
+               "blender.exe", "krita.exe"]
+TERMINAL_KEYS := "ctvwfn"   ; Cmd+these become Ctrl+Shift+these inside terminals
+
+KEYMAP := Map("left", "Left", "right", "Right", "up", "Up", "down", "Down",
+              "backspace", "Backspace", "delete", "Delete", "esc", "Escape",
+              "space", "Space", "tab", "Tab", "enter", "Enter", "f3", "F3",
+              "lbutton", "LButton", "backtick", "``", "equals", "=", "minus", "-")
+
+ENTRIES := []
+FAILED  := []
+
+BuildTable()
+RegisterAll()
+BuildTrayMenu()
+
+if FAILED.Length
+    MsgBox("These shortcuts could not be registered and were skipped:`n`n" Join(FAILED, "`n"), APP_NAME, "Icon!")
+
+TrayTip("⌘ Command is your " (KEYBOARD = "Apple" ? "⌘ key" : "Alt key")
+      . ". Right-click the tray icon for the cheat sheet and options.", APP_NAME " is running", "Iconi Mute")
+if FIRST_RUN
+    ShowCheatSheet()
+
+; =============================================================================
+;  Shortcut table
+;  Add(macCombo, action, description, group)
+;    action = Send string | function | {context: action, ..., default: action}
+;    contexts: terminal, explorer, desktop, browser, redoShift
+;    (a context object without "default" falls back to the plain Ctrl version)
+; =============================================================================
+BuildTable() {
+    ; ---- ⌘ + any key -> Ctrl + same key (copy, paste, save, find, tabs, zoom…) ----
+    keys := StrSplit("abcdefghijklmnopqrstuvwxyz0123456789")
+    for k in ["-", "=", "[", "]", "\", ";", "'", ",", ".", "/", "backtick", "enter"]
+        keys.Push(k)
+    for k in keys {
+        base := SendKey(KeyName(k))
+        if (StrLen(k) = 1 && InStr(TERMINAL_KEYS, k))
+            Add("cmd+" k, {terminal: "^+" base, default: "^" base}, "", "Passthrough")
+        else
+            Add("cmd+" k, "^" base, "", "Passthrough")
+        Add("cmd+shift+" k, "^+" base, "", "Passthrough")
+    }
+    Info("⌘ + any key", PHYS["cmd"] " + key", "Becomes Ctrl + the same key: ⌘C copy, ⌘V paste, ⌘X cut, ⌘A select all, ⌘S save, ⌘F find, ⌘T new tab, ⌘N new window, ⌘P print, ⌘O open, ⌘L address bar, ⌘R reload, ⌘B/I/U bold/italic/underline, ⌘+/⌘-/⌘0 zoom, ⌘1-9 tabs", "Common")
+    Info("⌘C ⌘V ⌘T ⌘W ⌘F ⌘N in a terminal", PHYS["cmd"] " + key", "Becomes Ctrl+Shift + key, so Ctrl+C still interrupts like on a Mac", "Common")
+
+    ; ---- Common / editing ----
+    Add("cmd+shift+z", {redoShift: "^+z", default: "^y"}, "Redo", "Common")
+    Add("cmd+g", "{F3}", "Find next", "Common")
+    Add("cmd+shift+g", {explorer: "^l", default: "+{F3}"}, "Find previous (File Explorer: Go to folder)", "Common")
+    Add("cmd+opt+v", "^+v", "Paste without formatting", "Common")
+    Add("cmd+opt+shift+v", "^+v", "Paste and match style", "Common")
+    Add("cmd+shift+/", "{F1}", "Help", "Common")
+    Add("cmd+[", {explorer: "!{Left}", browser: "!{Left}"}, "Back (browsers, File Explorer)", "Common")
+    Add("cmd+]", {explorer: "!{Right}", browser: "!{Right}"}, "Forward (browsers, File Explorer)", "Common")
+    Add("cmd+shift+[", "^+{Tab}", "Previous tab", "Common")
+    Add("cmd+shift+]", "^{Tab}", "Next tab", "Common")
+    Add("cmd+opt+left", "^+{Tab}", "Previous tab", "Common")
+    Add("cmd+opt+right", "^{Tab}", "Next tab", "Common")
+
+    ; ---- Text navigation ----
+    Add("cmd+left", "{Home}", "Start of line", "Text")
+    Add("cmd+right", "{End}", "End of line", "Text")
+    Add("cmd+up", {explorer: "!{Up}", default: "^{Home}"}, "Start of document (File Explorer: enclosing folder)", "Text")
+    Add("cmd+down", {explorer: "{Enter}", default: "^{End}"}, "End of document (File Explorer: open item)", "Text")
+    Add("cmd+shift+left", "+{Home}", "Select to start of line", "Text")
+    Add("cmd+shift+right", "+{End}", "Select to end of line", "Text")
+    Add("cmd+shift+up", "^+{Home}", "Select to start of document", "Text")
+    Add("cmd+shift+down", "^+{End}", "Select to end of document", "Text")
+    Add("cmd+backspace", {explorer: "{Delete}", desktop: "{Delete}", default: "+{Home}{Backspace}"}, "Delete to start of line (File Explorer: move to Recycle Bin)", "Text")
+    Add("cmd+delete", "+{End}{Delete}", "Delete to end of line", "Text")
+
+    ; ---- ⌥ Option text navigation (optional) ----
+    Add("opt+left", "^{Left}", "Previous word", "Option text")
+    Add("opt+right", "^{Right}", "Next word", "Option text")
+    Add("opt+shift+left", "^+{Left}", "Select previous word", "Option text")
+    Add("opt+shift+right", "^+{Right}", "Select next word", "Option text")
+    Add("opt+up", "^{Up}", "Start of paragraph", "Option text")
+    Add("opt+down", "^{Down}", "End of paragraph", "Option text")
+    Add("opt+shift+up", "^+{Up}", "Select to start of paragraph", "Option text")
+    Add("opt+shift+down", "^+{Down}", "Select to end of paragraph", "Option text")
+    Add("opt+backspace", "^{Backspace}", "Delete previous word", "Option text")
+    Add("opt+delete", "^{Delete}", "Delete next word", "Option text")
+
+    ; ---- Windows & apps ----
+    Info("⌘Tab", PHYS["cmd"] " + Tab", "Switch apps (⇧ to go backwards)", "Window")
+    Add("cmd+q", QuitApp, "Quit app (closes all of its windows)", "Window")
+    Add("cmd+h", HideApp, "Hide app (minimizes all of its windows)", "Window")
+    Add("cmd+opt+h", HideOthers, "Hide all other apps", "Window")
+    Add("cmd+m", (*) => WinMinimize("A"), "Minimize window", "Window")
+    Add("cmd+opt+m", HideApp, "Minimize all windows of the app", "Window")
+    Add("cmd+opt+w", CloseAppWindows, "Close all windows of the app", "Window")
+    Add("cmd+backtick", (*) => CycleWindows(false), "Next window of the same app", "Window")
+    Add("cmd+shift+backtick", (*) => CycleWindows(true), "Previous window of the same app", "Window")
+    Add("ctrl+cmd+f", "{F11}", "Toggle full screen", "Window")
+
+    ; ---- System ----
+    Add("cmd+space", "#s", "Spotlight → Windows Search", "System")
+    Add("cmd+opt+esc", "^+{Esc}", "Force Quit → Task Manager", "System")
+    Add("ctrl+cmd+q", LockPC, "Lock screen", "System")
+    Add("cmd+shift+q", (*) => LogOut(true), "Log out (asks first)", "System")
+    Add("cmd+opt+shift+q", (*) => LogOut(false), "Log out immediately", "System")
+    Add("ctrl+cmd+space", "#.", "Emoji & symbols", "System")
+    Add("cmd+shift+3", "#{PrintScreen}", "Screenshot of whole screen (saved to Pictures\Screenshots)", "System")
+    Add("cmd+shift+4", "#+s", "Screenshot of a selection", "System")
+    Add("cmd+shift+5", (*) => TryRun("ms-screensketch:"), "Screenshot & recording tool (Snipping Tool)", "System")
+    Add("cmd+f3", "#d", "Show desktop", "System")
+    Add("cmd+opt+d", ToggleTaskbar, "Show/hide Dock → auto-hide taskbar", "System")
+
+    ; ---- Mission Control & Spaces (on when ⌥ text navigation is on, since they use Ctrl+arrows) ----
+    Add("ctrl+up", "#{Tab}", "Mission Control → Task View", "Spaces")
+    Add("ctrl+left", "^#{Left}", "Previous Space → previous virtual desktop", "Spaces")
+    Add("ctrl+right", "^#{Right}", "Next Space → next virtual desktop", "Spaces")
+
+    ; ---- Finder → File Explorer ----
+    Add("cmd+o", {explorer: "{Enter}"}, "Open selected item", "Finder")
+    Add("cmd+i", {explorer: "!{Enter}", desktop: "!{Enter}"}, "Get Info → Properties", "Finder")
+    Add("cmd+d", {explorer: Duplicate}, "Duplicate selected files", "Finder")
+    Add("cmd+shift+backspace", {explorer: (*) => EmptyBin(true), desktop: (*) => EmptyBin(true), browser: "^+{Delete}"}, "Empty Recycle Bin (browsers: clear browsing data)", "Finder")
+    Add("cmd+opt+shift+backspace", {explorer: (*) => EmptyBin(false), desktop: (*) => EmptyBin(false)}, "Empty Recycle Bin without asking", "Finder")
+    Add("cmd+shift+.", {explorer: ToggleHidden, desktop: ToggleHidden}, "Show/hide hidden files", "Finder")
+    Add("cmd+shift+p", {explorer: "!p"}, "Show/hide preview pane", "Finder")
+    Add("cmd+1", {explorer: "^+2"}, "Icon view", "Finder")
+    Add("cmd+2", {explorer: "^+6"}, "List (details) view", "Finder")
+    Add("cmd+3", {explorer: "^+5"}, "Column-ish (list) view", "Finder")
+    Add("cmd+4", {explorer: "^+1"}, "Gallery-ish (extra large icons) view", "Finder")
+    Add("cmd+shift+d", Go(A_Desktop), "Go to Desktop", "Finder")
+    Add("cmd+shift+o", Go(A_MyDocuments), "Go to Documents", "Finder")
+    Add("cmd+opt+l", Go("shell:Downloads"), "Go to Downloads", "Finder")
+    Add("cmd+shift+h", Go(EnvGet("USERPROFILE")), "Go to Home folder", "Finder")
+    Add("cmd+shift+a", Go("shell:AppsFolder"), "Go to Applications", "Finder")
+    Add("cmd+shift+u", Go("shell:Common Administrative Tools"), "Go to Utilities → Windows Tools", "Finder")
+    Add("cmd+shift+c", Go("shell:MyComputerFolder"), "Go to Computer → This PC", "Finder")
+    Add("cmd+shift+k", Go("shell:NetworkPlacesFolder"), "Go to Network", "Finder")
+    Add("cmd+shift+f", Go("shell:Recent"), "Go to Recents", "Finder")
+    Add("cmd+shift+i", Go("onedrive"), "Go to iCloud Drive → OneDrive", "Finder")
+    Add("enter", {explorer: FinderEnter}, "Rename selected file (Finder style)", "Finder Enter")
+
+    ; ---- Browsers ----
+    Add("cmd+y", {browser: "^h"}, "History", "Browser")
+    Add("cmd+opt+i", {browser: "^+i"}, "Developer tools", "Browser")
+    Add("cmd+opt+j", {browser: "^+j"}, "JavaScript console", "Browser")
+    Add("cmd+opt+c", {browser: "^+c"}, "Inspect element", "Browser")
+    Add("cmd+opt+u", {browser: "^u"}, "View source", "Browser")
+    Add("cmd+opt+b", {browser: "^+o"}, "Bookmarks manager", "Browser")
+
+    ; ---- ⌃ Control Emacs-style text keys (optional, off in terminals) ----
+    Add("ctrl+a", "{Home}", "Start of line", "Emacs")
+    Add("ctrl+e", "{End}", "End of line", "Emacs")
+    Add("ctrl+f", "{Right}", "Forward one character", "Emacs")
+    Add("ctrl+b", "{Left}", "Back one character", "Emacs")
+    Add("ctrl+n", "{Down}", "Down one line", "Emacs")
+    Add("ctrl+p", "{Up}", "Up one line", "Emacs")
+    Add("ctrl+d", "{Delete}", "Delete character to the right", "Emacs")
+    Add("ctrl+h", "{Backspace}", "Delete character to the left", "Emacs")
+    Add("ctrl+k", "+{End}{Delete}", "Delete to end of line", "Emacs")
+
+    ; ---- Mouse ----
+    Add("cmd+lbutton", CmdClick, "⌘-click → Ctrl-click (multi-select, open link in new tab)", "Mouse")
+
+    ; ---- Your own shortcuts from MacKeysForWindows.ini [Custom] ----
+    try section := IniRead(INI, "Custom")
+    catch
+        section := ""
+    for line in StrSplit(section, "`n", "`r") {
+        line := Trim(line)
+        if (line = "" || SubStr(line, 1, 1) = ";")
+            continue
+        pos := InStr(line, "=")
+        if !pos
+            continue
+        combo  := Trim(SubStr(line, 1, pos - 1))
+        action := Trim(SubStr(line, pos + 1))
+        spec := (SubStr(action, 1, 4) = "run:") ? RunAction(Trim(SubStr(action, 5))) : action
+        Add(combo, spec, "Custom: " action, "Custom")
+    }
+}
+
+Add(combo, spec, desc, group) {
+    ENTRIES.Push({combo: combo, spec: spec, desc: desc, group: group})
+}
+
+; A cheat-sheet-only row (nothing is registered for it)
+Info(macLabel, physLabel, desc, group) {
+    ENTRIES.Push({combo: "", spec: "", desc: desc, group: group, macL: macLabel, physL: physLabel})
+}
+
+GroupEnabled(g) {
+    switch g {
+        case "Option text", "Spaces": return OPT_TEXT
+        case "Emacs":        return EMACS
+        case "Mouse":        return CMD_CLICK
+        case "Finder Enter": return ENTER_RENAME
+    }
+    return true
+}
+
+; =============================================================================
+;  Registration
+; =============================================================================
+RegisterAll() {
+    HotIf(ShouldRemap)
+    for e in ENTRIES {
+        if (e.combo = "" || e.group = "Emacs" || !GroupEnabled(e.group))
+            continue
+        Reg(e)
+    }
+    if (KEYBOARD = "Apple") {
+        ; ⌘Tab = Alt+Tab when ⌘ is the Windows key (in PC mode Alt+Tab already is ⌘Tab)
+        try Hotkey("LWin & Tab", "AltTab")
+        try Hotkey("RWin & Tab", "AltTab")
+    }
+    if EMACS {
+        HotIf(ShouldRemapEmacs)
+        for e in ENTRIES
+            if (e.group = "Emacs")
+                Reg(e)
+    }
+    HotIf()
+}
+
+Reg(e) {
+    info := ParseCombo(e.combo)
+    spec := e.spec
+    if (IsObject(spec) && !(spec is Func) && !spec.HasOwnProp("default"))
+        spec.default := NativeSend(info)
+    try Hotkey(info.hk, MakeHandler(spec), "On")
+    catch
+        FAILED.Push(e.combo)
+}
+
+MakeHandler(spec) {
+    return (*) => RunSpec(spec)
+}
+
+RunSpec(spec) {
+    if (spec is String) {
+        Send(spec)
+        return
+    }
+    if (spec is Func) {
+        spec.Call()
+        return
+    }
+    for ctx in ["terminal", "explorer", "desktop", "browser", "redoShift"] {
+        if (spec.HasOwnProp(ctx) && InContext(ctx)) {
+            RunSpec(spec.%ctx%)
+            return
+        }
+    }
+    RunSpec(spec.default)
+}
+
+ParseCombo(combo) {
+    parts := StrSplit(StrLower(combo), "+")
+    key := parts.Pop()
+    m := Map()
+    for p in parts
+        m[Trim(p)] := true
+    mods := (m.Has("ctrl") ? "^" : "") . (m.Has("opt") ? OPT : "") . (m.Has("cmd") ? CMD : "") . (m.Has("shift") ? "+" : "")
+    k := KeyName(key)
+    return {hk: "$" . mods . k, m: m, key: k}
+}
+
+; What the combo would send if we just turned ⌘ into Ctrl
+NativeSend(info) {
+    m := info.m
+    s := (m.Has("cmd") || m.Has("ctrl")) ? "^" : ""
+    s .= m.Has("opt") ? "!" : ""
+    s .= m.Has("shift") ? "+" : ""
+    return s . SendKey(info.key)
+}
+
+KeyName(k) => KEYMAP.Has(k) ? KEYMAP[k] : k
+SendKey(name) => (StrLen(name) > 1) ? "{" name "}" : name
+
+; =============================================================================
+;  Context checks
+; =============================================================================
+ShouldRemap(*) {
+    exe := ActiveExe()
+    for x in EXCLUDED
+        if (x = exe)
+            return false
+    return true
+}
+
+ShouldRemapEmacs(*) => ShouldRemap() && !IsTerminal()
+
+InContext(ctx) {
+    switch ctx {
+        case "terminal":  return IsTerminal()
+        case "explorer":  return IsExplorer()
+        case "desktop":   return IsDesktop()
+        case "browser":   return InList(ActiveExe(), BROWSERS)
+        case "redoShift": return InList(ActiveExe(), REDO_SHIFT)
+    }
+    return false
+}
+
+ActiveExe() {
+    try return WinGetProcessName("A")
+    return ""
+}
+
+IsTerminal() {
+    cls := ""
+    try cls := WinGetClass("A")
+    return (cls = "ConsoleWindowClass" || cls = "CASCADIA_HOSTING_WINDOW_CLASS" || InList(ActiveExe(), TERMINALS))
+}
+
+IsExplorer() => WinActive("ahk_class CabinetWClass") || WinActive("ahk_class ExploreWClass")
+IsDesktop()  => WinActive("ahk_class Progman") || WinActive("ahk_class WorkerW")
+
+IsShellWindow(h) {
+    try cls := WinGetClass(h)
+    catch
+        return true
+    return (cls = "Progman" || cls = "WorkerW" || cls = "Shell_TrayWnd" || cls = "Shell_SecondaryTrayWnd")
+}
+
+IsNormalWindow(h) {
+    try {
+        if (WinGetTitle(h) = "")
+            return false
+        if (WinGetExStyle(h) & 0x80)            ; WS_EX_TOOLWINDOW
+            return false
+        if !(WinGetStyle(h) & 0x10000000)       ; WS_VISIBLE
+            return false
+        if IsShellWindow(h)
+            return false
+        cloaked := Buffer(4, 0)                 ; skip hidden UWP / other-desktop windows
+        DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", h, "UInt", 14, "Ptr", cloaked, "UInt", 4)
+        return NumGet(cloaked, "UInt") = 0
+    }
+    return false
+}
+
+; Visible windows belonging to the same app as hwnd, in z-order (front first)
+AppWindows(hwnd) {
+    out := []
+    if !hwnd
+        return out
+    try
+        exe := WinGetProcessName(hwnd)
+    catch
+        return out
+    if (exe = "ApplicationFrameHost.exe")   ; all Store apps share this process
+        return [hwnd]
+    for h in WinGetList("ahk_exe " exe)
+        if IsNormalWindow(h)
+            out.Push(h)
+    return out
+}
+
+; =============================================================================
+;  Actions
+; =============================================================================
+QuitApp(*) {
+    hwnd := WinExist("A")
+    if (!hwnd || IsShellWindow(hwnd))
+        return                      ; never pop the shutdown dialog from the desktop
+    exe := ""
+    try exe := WinGetProcessName(hwnd)
+    if (exe = "explorer.exe") {     ; Finder can't quit; close just this window
+        WinClose(hwnd)
+        return
+    }
+    for h in AppWindows(hwnd)
+        try WinClose(h)
+}
+
+CloseAppWindows(*) {
+    hwnd := WinExist("A")
+    if (!hwnd || IsShellWindow(hwnd))
+        return
+    for h in AppWindows(hwnd)
+        try WinClose(h)
+}
+
+HideApp(*) {
+    hwnd := WinExist("A")
+    if (!hwnd || IsShellWindow(hwnd))
+        return
+    for h in AppWindows(hwnd)
+        try WinMinimize(h)
+}
+
+HideOthers(*) {
+    exe := ActiveExe()
+    for h in WinGetList() {
+        if !IsNormalWindow(h)
+            continue
+        try {
+            if (WinGetProcessName(h) != exe && WinGetMinMax(h) != -1)
+                WinMinimize(h)
+        }
+    }
+}
+
+CycleWindows(reverse) {
+    list := []
+    for h in AppWindows(WinExist("A"))
+        if (WinGetMinMax(h) != -1)
+            list.Push(h)
+    if (list.Length < 2)
+        return
+    if reverse {
+        WinMoveBottom(list[1])
+        WinActivate(list[2])
+    } else {
+        WinActivate(list[list.Length])
+    }
+}
+
+LockPC(*) => DllCall("LockWorkStation")
+
+LogOut(confirm) {
+    if (confirm && MsgBox("Are you sure you want to log out now?", "Log Out", "OKCancel Icon?") != "OK")
+        return
+    Shutdown(0)
+}
+
+EmptyBin(confirm) {
+    ; SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND = 7
+    DllCall("shell32\SHEmptyRecycleBinW", "Ptr", 0, "Ptr", 0, "UInt", confirm ? 0 : 7)
+}
+
+ToggleHidden(*) {
+    key := "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
+    try cur := RegRead(key, "Hidden")
+    catch
+        cur := 2
+    RegWrite(cur = 1 ? 2 : 1, "REG_DWORD", key, "Hidden")
+    DllCall("shell32\SHChangeNotify", "Int", 0x08000000, "UInt", 0, "Ptr", 0, "Ptr", 0)
+    Send("{F5}")
+    Flash(cur = 1 ? "Hidden files: hidden" : "Hidden files: shown")
+}
+
+ToggleTaskbar(*) {
+    ; APPBARDATA: cbSize, hWnd, uCallbackMessage, uEdge, rc, lParam
+    size := A_PtrSize = 8 ? 48 : 36
+    lParamOffset := A_PtrSize = 8 ? 40 : 32
+    abd := Buffer(size, 0)
+    NumPut("UInt", size, abd, 0)
+    NumPut("Ptr", WinExist("ahk_class Shell_TrayWnd"), abd, A_PtrSize = 8 ? 8 : 4)
+    state := DllCall("shell32\SHAppBarMessage", "UInt", 4, "Ptr", abd, "UPtr")     ; ABM_GETSTATE
+    newState := (state & 1) ? (state & ~1) : (state | 1)                            ; ABS_AUTOHIDE
+    NumPut("Ptr", newState, abd, lParamOffset)
+    DllCall("shell32\SHAppBarMessage", "UInt", 10, "Ptr", abd, "UPtr")              ; ABM_SETSTATE
+    Flash((newState & 1) ? "Taskbar: auto-hide on" : "Taskbar: always shown")
+}
+
+Duplicate(*) {
+    Send("^c")
+    Sleep(150)
+    Send("^v")
+}
+
+FinderEnter(*) {
+    cls := ""
+    try cls := ControlGetClassNN(ControlGetFocus("A"))
+    Send(InStr(cls, "DirectUIHWND") ? "{F2}" : "{Enter}")   ; only in the file list, never the address bar
+}
+
+CmdClick(*) {
+    Send("{Ctrl down}{LButton down}")
+    KeyWait("LButton")
+    Send("{LButton up}{Ctrl up}")
+}
+
+; Finder "Go" shortcuts: navigate the current Explorer window, or open one from the desktop
+Go(path) {
+    return {explorer: (*) => NavigateTo(path), desktop: (*) => NavigateTo(path)}
+}
+
+NavigateTo(path) {
+    if (path = "onedrive")
+        path := EnvGet("OneDrive") != "" ? EnvGet("OneDrive") : EnvGet("USERPROFILE")
+    if IsExplorer() {
+        Send("^l")
+        Sleep(60)
+        SendText(path)
+        Send("{Enter}")
+    } else {
+        TryRun('explorer.exe "' path '"')
+    }
+}
+
+RunAction(target) {
+    return (*) => TryRun(target)
+}
+
+TryRun(target) {
+    try Run(target)
+    catch as err
+        Flash("Couldn't run: " target)
+}
+
+Flash(text) {
+    ToolTip(text)
+    SetTimer(() => ToolTip(), -1500)
+}
+
+; =============================================================================
+;  Tray menu & settings
+; =============================================================================
+BuildTrayMenu() {
+    tm := A_TrayMenu
+    tm.Delete()
+    title := APP_NAME " " APP_VERSION
+    tm.Add(title, (*) => 0)
+    tm.Disable(title)
+    tm.Add()
+    tm.Add(ENABLED_ITEM, ToggleEnabled)
+    tm.Check(ENABLED_ITEM)
+
+    kb := Menu()
+    pcItem    := "PC keyboard   (Alt = ⌘ Command, Win = ⌥ Option)"
+    appleItem := "Apple keyboard   (⌘ = Command, ⌥ = Option)"
+    kb.Add(pcItem, (*) => SetKeyboard("PC"))
+    kb.Add(appleItem, (*) => SetKeyboard("Apple"))
+    kb.Check(KEYBOARD = "Apple" ? appleItem : pcItem)
+    tm.Add("Keyboard", kb)
+
+    op := Menu()
+    AddToggle(op, "⌥ Option + arrows/Backspace move by word (+ Ctrl+arrows = Spaces)", "OptionTextNav", OPT_TEXT)
+    AddToggle(op, "⌃ Control + A/E/F/B/N/P/D/H/K Emacs text keys", "EmacsKeys", EMACS)
+    AddToggle(op, "⌘-click = Ctrl-click", "CmdClick", CMD_CLICK)
+    AddToggle(op, "Enter renames files in File Explorer (like Finder)", "EnterRenames", ENTER_RENAME)
+    tm.Add("Options", op)
+
+    tm.Add()
+    tm.Add("Shortcut cheat sheet", ShowCheatSheet)
+    tm.Add("Start with Windows", ToggleStartup)
+    if FileExist(STARTUP_LNK)
+        tm.Check("Start with Windows")
+    tm.Add("Edit settings file…", (*) => TryRun('notepad.exe "' INI '"'))
+    tm.Add("Reload", (*) => Reload())
+    tm.Add()
+    tm.Add("Exit", (*) => ExitApp())
+    tm.Default := "Shortcut cheat sheet"
+    A_IconTip := APP_NAME " — Mac shortcuts (" KEYBOARD " keyboard)"
+}
+
+AddToggle(m, label, iniKey, state) {
+    m.Add(label, (*) => (IniWrite(state ? 0 : 1, INI, "General", iniKey), Reload()))
+    if state
+        m.Check(label)
+}
+
+SetKeyboard(kb) {
+    IniWrite(kb, INI, "General", "Keyboard")
+    IniWrite(kb = "Apple" ? 1 : 0, INI, "General", "OptionTextNav")
+    Reload()
+}
+
+ToggleEnabled(*) {
+    Suspend(-1)
+    if A_IsSuspended {
+        A_TrayMenu.Uncheck(ENABLED_ITEM)
+        Flash(APP_NAME " paused")
+    } else {
+        A_TrayMenu.Check(ENABLED_ITEM)
+        Flash(APP_NAME " on")
+    }
+}
+
+ToggleStartup(*) {
+    if FileExist(STARTUP_LNK) {
+        FileDelete(STARTUP_LNK)
+        A_TrayMenu.Uncheck("Start with Windows")
+        return
+    }
+    if A_IsCompiled
+        FileCreateShortcut(A_ScriptFullPath, STARTUP_LNK, A_ScriptDir)
+    else
+        FileCreateShortcut(A_AhkPath, STARTUP_LNK, A_ScriptDir, '"' A_ScriptFullPath '"')
+    A_TrayMenu.Check("Start with Windows")
+}
+
+EnsureIni() {
+    if FileExist(INI)
+        return false
+    apple := MsgBox("Welcome to " APP_NAME "!`n`nAre you using an Apple keyboard (with ⌘ and ⌥ keys)?`n`n"
+        . "Yes  →  ⌘ Command = the ⌘ key, ⌥ Option = the ⌥ key`n"
+        . "No   →  regular PC keyboard: Alt acts as ⌘ Command, Win acts as ⌥ Option`n`n"
+        . "You can change this any time from the tray icon.", APP_NAME, "YesNo Iconi") = "Yes"
+    text := "
+(
+; MacKeysForWindows settings. Use the tray menu, or edit this file and choose Reload.
+
+[General]
+; PC = Alt is Command and Win is Option.  Apple = Win (⌘) is Command and Alt (⌥) is Option.
+Keyboard=__KB__
+; 1 = Option+arrows/Backspace move by word, Ctrl+Up = Task View, Ctrl+Left/Right = switch desktops
+OptionTextNav=__OPT__
+; 1 = Ctrl+A/E/F/B/N/P/D/H/K behave like macOS text fields (not in terminals)
+EmacsKeys=0
+; 1 = Command-click acts as Ctrl-click
+CmdClick=1
+; 1 = Enter renames the selected file in File Explorer, like Finder (open with Command+Down)
+EnterRenames=0
+
+[Exclude]
+; Apps where MacKeysForWindows stays out of the way (exe names, comma separated).
+Processes=mstsc.exe,vmconnect.exe,vncviewer.exe,parsecd.exe,Moonlight.exe,VirtualBoxVM.exe,vmware.exe
+
+[Custom]
+; Your own shortcuts. Left side: cmd / opt / ctrl / shift joined with + and a key.
+; Right side: AutoHotkey Send keys (^ = Ctrl, ! = Alt, + = Shift, # = Win) or run:<program>.
+; Use equals and minus for the = and - keys. Custom lines override the built-in ones.
+; cmd+shift+e=^+e
+; cmd+opt+t=run:wt.exe
+)"
+    text := StrReplace(text, "__KB__", apple ? "Apple" : "PC")
+    text := StrReplace(text, "__OPT__", apple ? "1" : "0")
+    FileAppend(text, INI, "UTF-16")
+    return true
+}
+
+; =============================================================================
+;  Cheat sheet window
+; =============================================================================
+ShowCheatSheet(*) {
+    static win := 0
+    if win {
+        win.Show()
+        return
+    }
+    win := Gui("+Resize +MinSize600x300", APP_NAME " — Mac shortcuts on this PC")
+    win.SetFont("s10", "Segoe UI")
+    win.AddText("xm", "Search:")
+    search := win.AddEdit("x+8 yp-3 w320")
+    mode := (KEYBOARD = "Apple") ? "Apple keyboard: ⌘ = Command, ⌥ = Option" : "PC keyboard: Alt = ⌘ Command, Win = ⌥ Option"
+    win.AddText("x+16 yp+3 cGray", mode)
+    lv := win.AddListView("xm w900 h560 Grid", ["Mac", "Press on this PC", "What it does", "Group"])
+    FillCheatSheet(lv, "")
+    search.OnEvent("Change", (ctl, *) => FillCheatSheet(lv, ctl.Value))
+    win.OnEvent("Size", (g, minMax, w, h) => (minMax = -1) ? 0 : lv.Move(, , w - 20, h - 50))
+    win.OnEvent("Close", (g) => g.Hide())
+    win.OnEvent("Escape", (g) => g.Hide())
+    win.Show()
+}
+
+FillCheatSheet(lv, filter) {
+    lv.Opt("-Redraw")
+    lv.Delete()
+    for e in ENTRIES {
+        if (e.desc = "" || !GroupEnabled(e.group))
+            continue
+        mac  := e.HasOwnProp("macL")  ? e.macL  : MacLabel(e.combo)
+        phys := e.HasOwnProp("physL") ? e.physL : PhysLabel(e.combo)
+        if (filter != "" && !InStr(mac " " phys " " e.desc " " e.group, filter))
+            continue
+        lv.Add(, mac, phys, e.desc, e.group)
+    }
+    lv.ModifyCol(1, 150)
+    lv.ModifyCol(2, 190)
+    lv.ModifyCol(3, 460)
+    lv.ModifyCol(4, 90)
+    lv.Opt("+Redraw")
+}
+
+MacLabel(combo) {
+    parts := StrSplit(StrLower(combo), "+")
+    key := parts.Pop()
+    has := Map()
+    for p in parts
+        has[p] := true
+    s := ""
+    for pair in [["ctrl", "⌃"], ["opt", "⌥"], ["shift", "⇧"], ["cmd", "⌘"]]
+        if has.Has(pair[1])
+            s .= pair[2]
+    return s . KeyLabel(key)
+}
+
+PhysLabel(combo) {
+    parts := StrSplit(StrLower(combo), "+")
+    key := parts.Pop()
+    has := Map()
+    for p in parts
+        has[p] := true
+    out := []
+    for mod in ["ctrl", "opt", "cmd", "shift"]
+        if has.Has(mod)
+            out.Push(PHYS[mod])
+    out.Push(KeyLabel(key))
+    return Join(out, " + ")
+}
+
+KeyLabel(k) {
+    static labels := Map("left", "←", "right", "→", "up", "↑", "down", "↓",
+        "backspace", "Backspace", "delete", "Delete", "esc", "Esc", "space", "Space",
+        "tab", "Tab", "enter", "Enter", "f3", "F3", "lbutton", "Click", "backtick", "``")
+    return labels.Has(k) ? labels[k] : StrUpper(k)
+}
+
+; =============================================================================
+;  Helpers
+; =============================================================================
+ParseList(s) {
+    out := []
+    for item in StrSplit(s, ",")
+        if (Trim(item) != "")
+            out.Push(Trim(item))
+    return out
+}
+
+InList(v, arr) {
+    for x in arr
+        if (x = v)
+            return true
+    return false
+}
+
+Join(arr, sep) {
+    s := ""
+    for i, v in arr
+        s .= (i > 1 ? sep : "") . v
+    return s
+}
+
+; Pause / resume everything (works even while paused)
+#SuspendExempt
+^!+m::ToggleEnabled()
+#SuspendExempt False
