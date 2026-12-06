@@ -1,0 +1,65 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download AutoHotkey v2 and Ahk2Exe
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force tools | Out-Null
+          Invoke-WebRequest https://www.autohotkey.com/download/ahk-v2.zip -OutFile tools\ahk.zip
+          Expand-Archive tools\ahk.zip -DestinationPath tools\ahk
+          gh release download --repo AutoHotkey/Ahk2Exe --pattern "Ahk2Exe*.zip" --dir tools
+          Get-ChildItem tools\Ahk2Exe*.zip | Select-Object -First 1 | Expand-Archive -DestinationPath tools\ahk2exe
+          Get-ChildItem tools -Recurse -Include AutoHotkey64.exe,Ahk2Exe.exe | ForEach-Object { $_.FullName }
+
+      - name: Check script for errors
+        shell: pwsh
+        run: |
+          $ahk = (Get-ChildItem tools\ahk -Recurse -Filter AutoHotkey64.exe | Select-Object -First 1).FullName
+          $p = Start-Process $ahk -ArgumentList '/ErrorStdOut=UTF-8', '/validate', 'MacKeysForWindows.ahk' -Wait -PassThru -NoNewWindow -RedirectStandardError err.txt
+          Get-Content err.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Script has errors (exit code $($p.ExitCode))" }
+          Write-Host "Script OK"
+
+      - name: Compile MacKeysForWindows.exe
+        shell: pwsh
+        run: |
+          $ahk = (Get-ChildItem tools\ahk -Recurse -Filter AutoHotkey64.exe | Select-Object -First 1).FullName
+          $compiler = (Get-ChildItem tools\ahk2exe -Recurse -Filter Ahk2Exe.exe | Select-Object -First 1).FullName
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $out = Join-Path $PWD 'dist\MacKeysForWindows.exe'
+          Start-Process $compiler -ArgumentList '/in', "`"$PWD\MacKeysForWindows.ahk`"", '/out', "`"$out`"", '/base', "`"$ahk`"", '/silent', 'verbose' -Wait -NoNewWindow
+          if (-not (Test-Path $out)) { throw "Compile failed: no exe produced" }
+          Copy-Item README.md, LICENSE dist\
+          Compress-Archive dist\* MacKeysForWindows.zip
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MacKeysForWindows
+          path: dist/
+
+      - name: Publish release (on version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/MacKeysForWindows.exe
+            MacKeysForWindows.zip
+          generate_release_notes: true

@@ -1,4 +1,8 @@
 ﻿#Requires AutoHotkey v2.0
+;@Ahk2Exe-SetName MacKeys for Windows
+;@Ahk2Exe-SetDescription MacKeys for Windows - Mac keyboard shortcuts on Windows
+;@Ahk2Exe-SetVersion 1.0.0
+;@Ahk2Exe-SetCopyright Copyright (c) 2026 Abhishek Agrawal
 #SingleInstance Force
 #UseHook True
 
