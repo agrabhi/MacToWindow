@@ -637,10 +637,7 @@ ToggleStartup(*) {
 EnsureIni() {
     if FileExist(INI)
         return false
-    apple := MsgBox("Welcome to " APP_NAME "!`n`nAre you using an Apple keyboard (with ⌘ and ⌥ keys)?`n`n"
-        . "Yes  →  ⌘ Command = the ⌘ key, ⌥ Option = the ⌥ key`n"
-        . "No   →  regular PC keyboard: Alt acts as ⌘ Command, Win acts as ⌥ Option`n`n"
-        . "You can change this any time from the tray icon.", APP_NAME, "YesNo Iconi") = "Yes"
+    apple := AskKeyboard()
     text := "
 (
 ; MacKeysForWindows settings. Use the tray menu, or edit this file and choose Reload.
@@ -672,6 +669,26 @@ Processes=mstsc.exe,vmconnect.exe,vncviewer.exe,parsecd.exe,Moonlight.exe,Virtua
     text := StrReplace(text, "__OPT__", apple ? "1" : "0")
     FileAppend(text, INI, "UTF-16")
     return true
+}
+
+; First-run question with plain-language buttons. Returns true for an Apple keyboard.
+AskKeyboard() {
+    state := {kb: "PC"}
+    g := Gui("+AlwaysOnTop -MinimizeBox", "Welcome to " APP_NAME)
+    g.SetFont("s12 bold", "Segoe UI")
+    g.AddText("w440", "Which keyboard are you using?")
+    g.SetFont("s10 norm")
+    pc := g.AddButton("w440 h64 Default", "Windows keyboard  (most PCs and laptops)`nThe Alt key will work like the Mac ⌘ Command key")
+    mac := g.AddButton("w440 h64", "Apple Mac keyboard`nThe ⌘ and ⌥ keys will work just like on a Mac")
+    g.SetFont("s9 cGray")
+    g.AddText("w440", "Not sure? Choose Windows keyboard. You can change this any time from the tray icon.")
+    pc.OnEvent("Click", (*) => (state.kb := "PC", g.Destroy()))
+    mac.OnEvent("Click", (*) => (state.kb := "Apple", g.Destroy()))
+    g.OnEvent("Close", (*) => g.Destroy())
+    hwnd := g.Hwnd
+    g.Show()
+    WinWaitClose("ahk_id " hwnd)
+    return state.kb = "Apple"
 }
 
 ; =============================================================================
