@@ -9,7 +9,7 @@ You choose this the first time the app runs. You can switch it later from the tr
 | Choice | ⌘ Command | ⌥ Option | Best for |
 |---|---|---|---|
 | **Alt key** | Alt | Win | If you prefer the key where ⌘ sits on a Mac |
-| **Windows key** (recommended) | Win (the ⌘ key on Apple keyboards) | Alt | Most people, and Apple keyboards |
+| **Windows key** (recommended) | Win (the ⌘ key on Apple keyboards) | Alt | Same as using a Windows keyboard on a Mac; Apple keyboards |
 
 ⌃ Control is Control either way.
 

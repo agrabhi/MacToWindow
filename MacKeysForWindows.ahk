@@ -679,7 +679,7 @@ AskKeyboard() {
     g.AddText("w440", "Which key do you want to use as the Mac ⌘ Command key?")
     g.SetFont("s10 norm")
     pc := g.AddButton("w440 h64", "Alt key`nAlt sits where ⌘ is on a Mac, next to the space bar. Windows key then acts as ⌥ Option")
-    mac := g.AddButton("w440 h64 Default", "Windows key  (recommended)`nOn an Apple keyboard this is the ⌘ key. Alt then acts as ⌥ Option")
+    mac := g.AddButton("w440 h80 Default", "Windows key  (recommended)`nSame as using a Windows keyboard on a Mac.`nOn an Apple keyboard this is the ⌘ key. Alt acts as ⌥ Option")
     g.SetFont("s9 cGray")
     g.AddText("w440", "Not sure? Choose Windows key. You can switch any time: tray icon → ⌘ Command key.")
     pc.OnEvent("Click", (*) => (state.kb := "PC", g.Destroy()))
