@@ -8,8 +8,8 @@ You choose this the first time the app runs. You can switch it later from the tr
 
 | Choice | ⌘ Command | ⌥ Option | Best for |
 |---|---|---|---|
-| **Alt key** (default) | Alt | Win | Windows keyboards: Alt sits where ⌘ is on a Mac |
-| **Windows key** | Win (the ⌘ key on Apple keyboards) | Alt | Apple keyboards, or if you prefer Win as ⌘ |
+| **Alt key** | Alt | Win | If you prefer the key where ⌘ sits on a Mac |
+| **Windows key** (recommended) | Win (the ⌘ key on Apple keyboards) | Alt | Most people, and Apple keyboards |
 
 ⌃ Control is Control either way.
 

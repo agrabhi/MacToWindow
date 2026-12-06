@@ -32,7 +32,7 @@ InstallMouseHook
 
 FIRST_RUN := EnsureIni()
 
-KEYBOARD     := (IniRead(INI, "General", "Keyboard", "PC") = "Apple") ? "Apple" : "PC"
+KEYBOARD     := (IniRead(INI, "General", "Keyboard", "Apple") = "PC") ? "PC" : "Apple"
 OPT_TEXT     := IniRead(INI, "General", "OptionTextNav", KEYBOARD = "Apple" ? 1 : 0) = 1
 EMACS        := IniRead(INI, "General", "EmacsKeys", 0) = 1
 CMD_CLICK    := IniRead(INI, "General", "CmdClick", 1) = 1
@@ -673,15 +673,15 @@ Processes=mstsc.exe,vmconnect.exe,vncviewer.exe,parsecd.exe,Moonlight.exe,Virtua
 
 ; First-run question with plain-language buttons. Returns true for an Apple keyboard.
 AskKeyboard() {
-    state := {kb: "PC"}
+    state := {kb: "Apple"}
     g := Gui("+AlwaysOnTop -MinimizeBox", "Welcome to " APP_NAME)
     g.SetFont("s12 bold", "Segoe UI")
     g.AddText("w440", "Which key do you want to use as the Mac ⌘ Command key?")
     g.SetFont("s10 norm")
-    pc := g.AddButton("w440 h64 Default", "Alt key  (recommended for Windows keyboards)`nAlt sits right where ⌘ is on a Mac, next to the space bar")
-    mac := g.AddButton("w440 h64", "Windows key  (Apple keyboards, or if you prefer it)`nOn an Apple keyboard this is the ⌘ key. Alt then acts as ⌥ Option")
+    pc := g.AddButton("w440 h64", "Alt key`nAlt sits where ⌘ is on a Mac, next to the space bar. Windows key then acts as ⌥ Option")
+    mac := g.AddButton("w440 h64 Default", "Windows key  (recommended)`nOn an Apple keyboard this is the ⌘ key. Alt then acts as ⌥ Option")
     g.SetFont("s9 cGray")
-    g.AddText("w440", "Not sure? Choose Alt. You can switch any time: tray icon → ⌘ Command key.")
+    g.AddText("w440", "Not sure? Choose Windows key. You can switch any time: tray icon → ⌘ Command key.")
     pc.OnEvent("Click", (*) => (state.kb := "PC", g.Destroy()))
     mac.OnEvent("Click", (*) => (state.kb := "Apple", g.Destroy()))
     g.OnEvent("Close", (*) => g.Destroy())
