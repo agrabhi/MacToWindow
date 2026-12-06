@@ -4,12 +4,14 @@ Use macOS keyboard shortcuts on Windows. ⌘C copies, ⌘Q quits, ⌘Space searc
 
 ## Which key is ⌘?
 
-| Keyboard | ⌘ Command | ⌥ Option | ⌃ Control |
-|---|---|---|---|
-| **PC keyboard** (default) | Alt (the key next to the space bar, where ⌘ is on a Mac) | Win | Ctrl |
-| **Apple keyboard** | ⌘ key (Windows sees it as Win) | ⌥ key (Windows sees it as Alt) | Ctrl |
+You choose this the first time the app runs. You can switch it later from the tray icon, under **⌘ Command key**.
 
-The first time it runs, MacKeysForWindows asks which keyboard you have. You can switch later from the tray icon.
+| Choice | ⌘ Command | ⌥ Option | Best for |
+|---|---|---|---|
+| **Alt key** (default) | Alt | Win | Windows keyboards: Alt sits where ⌘ is on a Mac |
+| **Windows key** | Win (the ⌘ key on Apple keyboards) | Alt | Apple keyboards, or if you prefer Win as ⌘ |
+
+⌃ Control is Control either way.
 
 ## Install
 

@@ -43,8 +43,8 @@ EXCLUDED     := ParseList(IniRead(INI, "Exclude", "Processes", ""))
 CMD := (KEYBOARD = "Apple") ? "#" : "<!"     ; left Alt only, so AltGr keeps working
 OPT := (KEYBOARD = "Apple") ? "!" : "#"
 
-PHYS := Map("cmd",   KEYBOARD = "Apple" ? "⌘ Cmd" : "Alt",
-            "opt",   KEYBOARD = "Apple" ? "⌥ Option" : "Win",
+PHYS := Map("cmd",   KEYBOARD = "Apple" ? "Win" : "Alt",
+            "opt",   KEYBOARD = "Apple" ? "Alt" : "Win",
             "ctrl",  "Ctrl",
             "shift", "Shift")
 
@@ -71,7 +71,7 @@ BuildTrayMenu()
 if FAILED.Length
     MsgBox("These shortcuts could not be registered and were skipped:`n`n" Join(FAILED, "`n"), APP_NAME, "Icon!")
 
-TrayTip("⌘ Command is your " (KEYBOARD = "Apple" ? "⌘ key" : "Alt key")
+TrayTip("⌘ Command is your " (KEYBOARD = "Apple" ? "Windows key" : "Alt key")
       . ". Right-click the tray icon for the cheat sheet and options.", APP_NAME " is running", "Iconi Mute")
 if FIRST_RUN
     ShowCheatSheet()
@@ -571,12 +571,12 @@ BuildTrayMenu() {
     tm.Check(ENABLED_ITEM)
 
     kb := Menu()
-    pcItem    := "PC keyboard   (Alt = ⌘ Command, Win = ⌥ Option)"
-    appleItem := "Apple keyboard   (⌘ = Command, ⌥ = Option)"
+    pcItem    := "Alt key   (Win acts as ⌥ Option)"
+    appleItem := "Windows key / Apple ⌘ key   (Alt acts as ⌥ Option)"
     kb.Add(pcItem, (*) => SetKeyboard("PC"))
     kb.Add(appleItem, (*) => SetKeyboard("Apple"))
     kb.Check(KEYBOARD = "Apple" ? appleItem : pcItem)
-    tm.Add("Keyboard", kb)
+    tm.Add("⌘ Command key", kb)
 
     op := Menu()
     AddToggle(op, "⌥ Option + arrows/Backspace move by word (+ Ctrl+arrows = Spaces)", "OptionTextNav", OPT_TEXT)
@@ -595,7 +595,7 @@ BuildTrayMenu() {
     tm.Add()
     tm.Add("Exit", (*) => ExitApp())
     tm.Default := "Shortcut cheat sheet"
-    A_IconTip := APP_NAME " — Mac shortcuts (" KEYBOARD " keyboard)"
+    A_IconTip := APP_NAME " — ⌘ Command = " (KEYBOARD = "Apple" ? "Windows key" : "Alt")
 }
 
 AddToggle(m, label, iniKey, state) {
@@ -676,12 +676,12 @@ AskKeyboard() {
     state := {kb: "PC"}
     g := Gui("+AlwaysOnTop -MinimizeBox", "Welcome to " APP_NAME)
     g.SetFont("s12 bold", "Segoe UI")
-    g.AddText("w440", "Which keyboard are you using?")
+    g.AddText("w440", "Which key do you want to use as the Mac ⌘ Command key?")
     g.SetFont("s10 norm")
-    pc := g.AddButton("w440 h64 Default", "Windows keyboard  (most PCs and laptops)`nThe Alt key will work like the Mac ⌘ Command key")
-    mac := g.AddButton("w440 h64", "Apple Mac keyboard`nThe ⌘ and ⌥ keys will work just like on a Mac")
+    pc := g.AddButton("w440 h64 Default", "Alt key  (recommended for Windows keyboards)`nAlt sits right where ⌘ is on a Mac, next to the space bar")
+    mac := g.AddButton("w440 h64", "Windows key  (Apple keyboards, or if you prefer it)`nOn an Apple keyboard this is the ⌘ key. Alt then acts as ⌥ Option")
     g.SetFont("s9 cGray")
-    g.AddText("w440", "Not sure? Choose Windows keyboard. You can change this any time from the tray icon.")
+    g.AddText("w440", "Not sure? Choose Alt. You can switch any time: tray icon → ⌘ Command key.")
     pc.OnEvent("Click", (*) => (state.kb := "PC", g.Destroy()))
     mac.OnEvent("Click", (*) => (state.kb := "Apple", g.Destroy()))
     g.OnEvent("Close", (*) => g.Destroy())
@@ -704,7 +704,7 @@ ShowCheatSheet(*) {
     win.SetFont("s10", "Segoe UI")
     win.AddText("xm", "Search:")
     search := win.AddEdit("x+8 yp-3 w320")
-    mode := (KEYBOARD = "Apple") ? "Apple keyboard: ⌘ = Command, ⌥ = Option" : "PC keyboard: Alt = ⌘ Command, Win = ⌥ Option"
+    mode := (KEYBOARD = "Apple") ? "⌘ Command = Windows key,  ⌥ Option = Alt" : "⌘ Command = Alt,  ⌥ Option = Windows key"
     win.AddText("x+16 yp+3 cGray", mode)
     lv := win.AddListView("xm w900 h560 Grid", ["Mac", "Press on this PC", "What it does", "Group"])
     FillCheatSheet(lv, "")
