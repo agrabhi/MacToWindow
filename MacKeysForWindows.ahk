@@ -59,7 +59,8 @@ TERMINAL_KEYS := "ctvwfn"   ; Cmd+these become Ctrl+Shift+these inside terminals
 KEYMAP := Map("left", "Left", "right", "Right", "up", "Up", "down", "Down",
               "backspace", "Backspace", "delete", "Delete", "esc", "Escape",
               "space", "Space", "tab", "Tab", "enter", "Enter", "f3", "F3",
-              "lbutton", "LButton", "backtick", "``", "equals", "=", "minus", "-")
+              "lbutton", "LButton", "backtick", "``", "equals", "=", "minus", "-",
+              "numpadadd", "NumpadAdd", "numpadsub", "NumpadSub")
 
 ENTRIES := []
 FAILED  := []
@@ -112,6 +113,15 @@ BuildTable() {
     Add("cmd+shift+]", "^{Tab}", "Next tab", "Common")
     Add("cmd+opt+left", "^+{Tab}", "Previous tab", "Common")
     Add("cmd+opt+right", "^{Tab}", "Next tab", "Common")
+
+    ; ---- Zoom (explicit, so Windows Magnifier's Win+Plus/Minus never wins) ----
+    Add("cmd+=", "^{=}", "Zoom in", "Common")
+    Add("cmd+shift+=", "^{=}", "Zoom in (⌘+)", "Common")
+    Add("cmd+-", "^{-}", "Zoom out", "Common")
+    Add("cmd+shift+-", "^{-}", "Zoom out", "Common")
+    Add("cmd+0", "^0", "Actual size (reset zoom)", "Common")
+    Add("cmd+numpadadd", "^{NumpadAdd}", "Zoom in (numpad +)", "Common")
+    Add("cmd+numpadsub", "^{NumpadSub}", "Zoom out (numpad −)", "Common")
 
     ; ---- Text navigation ----
     Add("cmd+left", "{Home}", "Start of line", "Text")
@@ -764,7 +774,8 @@ PhysLabel(combo) {
 KeyLabel(k) {
     static labels := Map("left", "←", "right", "→", "up", "↑", "down", "↓",
         "backspace", "Backspace", "delete", "Delete", "esc", "Esc", "space", "Space",
-        "tab", "Tab", "enter", "Enter", "f3", "F3", "lbutton", "Click", "backtick", "``")
+        "tab", "Tab", "enter", "Enter", "f3", "F3", "lbutton", "Click", "backtick", "``",
+        "numpadadd", "Numpad +", "numpadsub", "Numpad −")
     return labels.Has(k) ? labels[k] : StrUpper(k)
 }
 
