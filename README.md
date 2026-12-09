@@ -40,6 +40,7 @@ Open **Shortcut cheat sheet** from the tray icon to see the full list. It's sear
 Change settings from the tray menu, or choose **Edit settings file…** to open `MacKeysForWindows.ini` next to the app:
 
 - `[Exclude] Processes=`: apps where MacKeysForWindows stays out of the way. Remote desktop and VM apps are excluded by default, and you can add games here.
+- `[Exclude] Shortcuts=`: shortcuts left to Windows. The default is `cmd+shift+s`, so Win+Shift+S still opens the Windows screenshot tool. Add others, such as `cmd+e` to keep Win+E for File Explorer.
 - `[Custom]`: add your own shortcuts, or override the built-in ones:
   ```ini
   cmd+shift+e=^+e        ; ⇧⌘E sends Ctrl+Shift+E

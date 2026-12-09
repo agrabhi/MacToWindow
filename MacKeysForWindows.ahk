@@ -38,6 +38,7 @@ EMACS        := IniRead(INI, "General", "EmacsKeys", 0) = 1
 CMD_CLICK    := IniRead(INI, "General", "CmdClick", 1) = 1
 ENTER_RENAME := IniRead(INI, "General", "EnterRenames", 0) = 1
 EXCLUDED     := ParseList(IniRead(INI, "Exclude", "Processes", ""))
+KEEP_NATIVE  := ParseList(StrLower(IniRead(INI, "Exclude", "Shortcuts", "cmd+shift+s")))   ; combos left to Windows
 
 ; Modifier symbols used to build AutoHotkey hotkey names
 CMD := (KEYBOARD = "Apple") ? "#" : "<!"     ; left Alt only, so AltGr keeps working
@@ -267,7 +268,7 @@ GroupEnabled(g) {
 RegisterAll() {
     HotIf(ShouldRemap)
     for e in ENTRIES {
-        if (e.combo = "" || e.group = "Emacs" || !GroupEnabled(e.group))
+        if (e.combo = "" || e.group = "Emacs" || !GroupEnabled(e.group) || InList(StrLower(e.combo), KEEP_NATIVE))
             continue
         Reg(e)
     }
@@ -692,6 +693,9 @@ EnterRenames=0
 [Exclude]
 ; Apps where MacKeysForWindows stays out of the way (exe names, comma separated).
 Processes=mstsc.exe,vmconnect.exe,vncviewer.exe,parsecd.exe,Moonlight.exe,VirtualBoxVM.exe,vmware.exe
+; Shortcuts MacKeys leaves alone so Windows handles them (comma separated, same names as [Custom]).
+; cmd+shift+s keeps Win+Shift+S as the Windows screenshot tool when the Windows key is Command.
+Shortcuts=cmd+shift+s
 
 [Custom]
 ; Your own shortcuts. Left side: cmd / opt / ctrl / shift joined with + and a key.
