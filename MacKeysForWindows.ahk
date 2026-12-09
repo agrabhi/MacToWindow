@@ -68,6 +68,7 @@ FAILED  := []
 BuildTable()
 RegisterAll()
 BuildTrayMenu()
+SetTimer(FixStuckKeys, 250)   ; safety net: release modifiers Windows thinks are still held
 
 if FAILED.Length
     MsgBox("These shortcuts could not be registered and were skipped:`n`n" Join(FAILED, "`n"), APP_NAME, "Icon!")
@@ -529,9 +530,12 @@ FinderEnter(*) {
 }
 
 CmdClick(*) {
-    Send("{Ctrl down}{LButton down}")
-    KeyWait("LButton")
-    Send("{LButton up}{Ctrl up}")
+    try {
+        Send("{Ctrl down}{LButton down}")
+        KeyWait("LButton", "T10")
+    } finally {
+        Send("{LButton up}{Ctrl up}")
+    }
 }
 
 ; Finder "Go" shortcuts: navigate the current Explorer window, or open one from the desktop
@@ -560,6 +564,26 @@ TryRun(target) {
     try Run(target)
     catch as err
         Flash("Couldn't run: " target)
+}
+
+; A modifier is "stuck" when Windows thinks it is down but you are not holding it.
+; Only acts when no modifier or mouse button is physically held, so it never
+; interferes with a shortcut, the Alt+Tab switcher, or a ⌘-click drag.
+FixStuckKeys(*) {
+    static mods := ["LWin", "RWin", "LCtrl", "RCtrl", "LAlt", "RAlt", "LShift", "RShift"]
+    for k in mods
+        if GetKeyState(k, "P")
+            return
+    if GetKeyState("LButton", "P")
+        return
+    for k in mods
+        if GetKeyState(k)
+            Send("{Blind}{vkE8}{" k " up}")   ; vkE8 stops a lone Win/Alt release opening Start or menus
+}
+
+ReleaseAllKeys(*) {
+    Send("{vkE8}{LWin up}{RWin up}{LCtrl up}{RCtrl up}{LAlt up}{RAlt up}{LShift up}{RShift up}{LButton up}")
+    Flash("All keys released")
 }
 
 Flash(text) {
@@ -597,6 +621,7 @@ BuildTrayMenu() {
 
     tm.Add()
     tm.Add("Shortcut cheat sheet", ShowCheatSheet)
+    tm.Add("Release stuck keys", ReleaseAllKeys)
     tm.Add("Start with Windows", ToggleStartup)
     if FileExist(STARTUP_LNK)
         tm.Check("Start with Windows")

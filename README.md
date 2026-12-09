@@ -48,6 +48,8 @@ Change settings from the tray menu, or choose **Edit settings file…** to open 
 
 **Ctrl+Alt+Shift+M** pauses or resumes all remapping.
 
+**Keys acting stuck?** MacKeys automatically releases any Win, Ctrl, Alt or Shift key that Windows thinks is still held. You can also choose **Release stuck keys** from the tray icon. If Windows beeps and everything behaves as though Shift is held, that's Windows' own Sticky Keys feature. Turn it off in Settings → Accessibility → Keyboard.
+
 ## Known limits
 
 - **Apple keyboard mode:** ⌘L locks the PC, because Windows reserves Win+L and no app can intercept it. To use ⌘L, disable Win+L in the registry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\System`, DWORD `DisableLockWorkstation` = 1). After that, lock the PC with ⌃⌘Q.
