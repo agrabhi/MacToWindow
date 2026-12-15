@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 ;@Ahk2Exe-SetName MacKeys for Windows
 ;@Ahk2Exe-SetDescription MacKeys for Windows - Mac keyboard shortcuts on Windows
-;@Ahk2Exe-SetVersion 1.1.0
+;@Ahk2Exe-SetVersion 1.2.0
 ;@Ahk2Exe-SetCopyright Copyright (c) 2026 Abhishek Agrawal
 #SingleInstance Force
 #UseHook True
@@ -19,7 +19,7 @@
 ; =============================================================================
 
 APP_NAME    := "MacKeys for Windows"
-APP_VERSION := "1.1.0"
+APP_VERSION := "1.2.0"
 INI         := A_ScriptDir "\MacKeysForWindows.ini"
 STARTUP_LNK := A_Startup "\" APP_NAME ".lnk"
 ENABLED_ITEM := "Enabled`tCtrl+Alt+Shift+M"
@@ -37,6 +37,7 @@ OPT_TEXT     := IniRead(INI, "General", "OptionTextNav", KEYBOARD = "Apple" ? 1 
 EMACS        := IniRead(INI, "General", "EmacsKeys", 0) = 1
 CMD_CLICK    := IniRead(INI, "General", "CmdClick", 1) = 1
 ENTER_RENAME := IniRead(INI, "General", "EnterRenames", 0) = 1
+VOICE        := IniRead(INI, "General", "DoubleCtrlDictation", 1) = 1
 EXCLUDED     := ParseList(IniRead(INI, "Exclude", "Processes", ""))
 KEEP_NATIVE  := ParseList(StrLower(IniRead(INI, "Exclude", "Shortcuts", "cmd+shift+s")))   ; combos left to Windows
 
@@ -171,6 +172,7 @@ BuildTable() {
     Add("cmd+shift+3", "#{PrintScreen}", "Screenshot of whole screen (saved to Pictures\Screenshots)", "System")
     Add("cmd+shift+4", "#+s", "Screenshot of a selection", "System")
     Add("cmd+shift+5", (*) => TryRun("ms-screensketch:"), "Screenshot & recording tool (Snipping Tool)", "System")
+    Info("⌃ ⌃  (press Control twice)", "Ctrl, Ctrl", "Dictation → Windows voice typing (Win+H)", "Dictation")
     Add("cmd+f3", "#d", "Show desktop", "System")
     Add("cmd+opt+d", ToggleTaskbar, "Show/hide Dock → auto-hide taskbar", "System")
 
@@ -258,6 +260,7 @@ GroupEnabled(g) {
         case "Emacs":        return EMACS
         case "Mouse":        return CMD_CLICK
         case "Finder Enter": return ENTER_RENAME
+        case "Dictation":    return VOICE
     }
     return true
 }
@@ -271,6 +274,11 @@ RegisterAll() {
         if (e.combo = "" || e.group = "Emacs" || !GroupEnabled(e.group) || InList(StrLower(e.combo), KEEP_NATIVE))
             continue
         Reg(e)
+    }
+    if VOICE {
+        ; Press Control twice = dictation, like macOS
+        try Hotkey("~LControl up", DoubleCtrl)
+        try Hotkey("~RControl up", DoubleCtrl)
     }
     if (KEYBOARD = "Apple") {
         ; ⌘Tab = Alt+Tab when ⌘ is the Windows key (in PC mode Alt+Tab already is ⌘Tab)
@@ -482,6 +490,22 @@ CycleWindows(reverse) {
 
 LockPC(*) => DllCall("LockWorkStation")
 
+; Two quick taps of Control (with no other key in between) start Windows voice typing.
+DoubleCtrl(hk) {
+    static last := 0
+    key := InStr(hk, "LControl") ? "LControl" : "RControl"
+    if (A_PriorKey != key) {        ; Ctrl was used in a shortcut like Ctrl+C: not a tap
+        last := 0
+        return
+    }
+    if (last && A_TickCount - last < 400) {
+        last := 0
+        Send("#h")
+    } else {
+        last := A_TickCount
+    }
+}
+
 LogOut(confirm) {
     if (confirm && MsgBox("Are you sure you want to log out now?", "Log Out", "OKCancel Icon?") != "OK")
         return
@@ -618,6 +642,7 @@ BuildTrayMenu() {
     AddToggle(op, "⌃ Control + A/E/F/B/N/P/D/H/K Emacs text keys", "EmacsKeys", EMACS)
     AddToggle(op, "⌘-click = Ctrl-click", "CmdClick", CMD_CLICK)
     AddToggle(op, "Enter renames files in File Explorer (like Finder)", "EnterRenames", ENTER_RENAME)
+    AddToggle(op, "Press Control twice for voice typing (dictation)", "DoubleCtrlDictation", VOICE)
     tm.Add("Options", op)
 
     tm.Add()
@@ -689,6 +714,8 @@ EmacsKeys=0
 CmdClick=1
 ; 1 = Enter renames the selected file in File Explorer, like Finder (open with Command+Down)
 EnterRenames=0
+; 1 = press Control twice to start Windows voice typing (like macOS dictation)
+DoubleCtrlDictation=1
 
 [Exclude]
 ; Apps where MacKeysForWindows stays out of the way (exe names, comma separated).
