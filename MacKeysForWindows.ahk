@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 ;@Ahk2Exe-SetName MacKeys for Windows
 ;@Ahk2Exe-SetDescription MacKeys for Windows - Mac keyboard shortcuts on Windows
-;@Ahk2Exe-SetVersion 1.3.1
+;@Ahk2Exe-SetVersion 1.4.0
 ;@Ahk2Exe-SetCopyright Copyright (c) 2026 Abhishek Agrawal
 #SingleInstance Force
 #UseHook True
@@ -19,7 +19,7 @@
 ; =============================================================================
 
 APP_NAME    := "MacKeys for Windows"
-APP_VERSION := "1.3.1"
+APP_VERSION := "1.4.0"
 INI         := A_ScriptDir "\MacKeysForWindows.ini"
 STARTUP_LNK := A_Startup "\" APP_NAME ".lnk"
 ENABLED_ITEM := "Enabled`tCtrl+Alt+Shift+M"
@@ -179,7 +179,7 @@ BuildTable() {
     Add("cmd+shift+3", "#{PrintScreen}", "Screenshot of whole screen (saved to Pictures\Screenshots)", "System")
     Add("cmd+shift+4", "#+s", "Screenshot of a selection", "System")
     Add("cmd+shift+5", (*) => TryRun("ms-screensketch:"), "Screenshot & recording tool (Snipping Tool)", "System")
-    Info("⌃ ⌃  (press Control twice)", "Ctrl, Ctrl", "Dictation → Windows voice typing (Win+H)", "Dictation")
+    Info("⇪ ⇪ or ⌃ ⌃  (press Caps Lock or Control twice)", "Caps, Caps  or  Ctrl, Ctrl", "Dictation: Claude's own mic on Claude.ai / Claude app, Windows voice typing (Win+H) everywhere else", "Dictation")
     Add("cmd+f3", "#d", "Show desktop", "System")
     Add("cmd+opt+d", ToggleTaskbar, "Show/hide Dock → auto-hide taskbar", "System")
 
@@ -284,8 +284,9 @@ RegisterAll() {
     }
     if VOICE {
         ; Press Control twice = dictation, like macOS
-        try Hotkey("~LControl up", DoubleCtrl)
-        try Hotkey("~RControl up", DoubleCtrl)
+        try Hotkey("~LControl up", DoubleTap)
+        try Hotkey("~RControl up", DoubleTap)
+        try Hotkey("~CapsLock up", DoubleTap)    ; two taps leave Caps Lock as it was
     }
     if (KEYBOARD = "Apple") {
         ; ⌘Tab = Alt+Tab when ⌘ is the Windows key (in PC mode Alt+Tab already is ⌘Tab)
@@ -497,20 +498,108 @@ CycleWindows(reverse) {
 
 LockPC(*) => DllCall("LockWorkStation")
 
+; Claude.ai in a browser tab (title ends in "Claude"), or the Claude desktop app
+IsClaudeWindow() {
+    exe := ActiveExe()
+    if (exe = "claude.exe")
+        return true
+    title := ""
+    try title := WinGetTitle("A")
+    return InList(exe, BROWSERS) && RegExMatch(title, "i)\bClaude\b")
+}
 
-; Two quick taps of Control (with no other key in between) start Windows voice typing.
-DoubleCtrl(hk) {
-    static last := 0
-    key := InStr(hk, "LControl") ? "LControl" : "RControl"
-    if (A_PriorKey != key) {        ; Ctrl was used in a shortcut like Ctrl+C: not a tap
-        last := 0
+; Presses Claude's own microphone (dictation) button using Windows UI Automation.
+; Falls back to Windows voice typing if the button can't be found.
+ClaudeDictate() {
+    hwnd := WinExist("A")
+    Loop 2 {                                ; the browser may need a moment to expose the page
+        if ClickClaudeMic(hwnd)
+            return
+        Sleep(300)
+    }
+    Flash("Couldn't find Claude's mic button, using Windows voice typing")
+    Send("#h")
+}
+
+ClickClaudeMic(hwnd) {
+    static uia := 0
+    root := cond := arr := best := 0
+    found := false
+    try {
+        if !uia
+            uia := ComObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
+        ComCall(6, uia, "Ptr", hwnd, "Ptr*", &root)                     ; ElementFromHandle
+        v := Buffer(24, 0)
+        NumPut("UShort", 3, v, 0), NumPut("Int", 50000, v, 8)              ; VT_I4, UIA_ButtonControlTypeId
+        ComCall(23, uia, "Int", 30003, "Ptr", v, "Ptr*", &cond)          ; CreatePropertyCondition(ControlType)
+        ComCall(6, root, "Int", 4, "Ptr", cond, "Ptr*", &arr)            ; FindAll(TreeScope_Descendants)
+        ComCall(3, arr, "Int*", &n := 0)                                 ; Length
+        bestScore := 0
+        Loop n {
+            el := 0
+            ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)             ; GetElement
+            bstr := 0
+            ComCall(23, el, "Ptr*", &bstr)                               ; get_CurrentName
+            name := bstr ? StrGet(bstr) : ""
+            if bstr
+                DllCall("OleAut32\SysFreeString", "Ptr", bstr)
+            score := MicScore(name)
+            if (score > bestScore) {
+                if best
+                    ObjRelease(best)
+                best := el, bestScore := score
+            } else {
+                ObjRelease(el)
+            }
+        }
+        if best {
+            pat := 0
+            ComCall(16, best, "Int", 10000, "Ptr*", &pat)                ; GetCurrentPattern(Invoke)
+            if pat {
+                ComCall(3, pat)                                          ; Invoke = click
+                ObjRelease(pat)
+                found := true
+            }
+        }
+    }
+    for p in [best, arr, cond, root]
+        if p
+            ObjRelease(p)
+    return found
+}
+
+; How likely a button's accessible name is Claude's dictation (not voice mode) button
+MicScore(name) {
+    if (name = "" || InStr(name, "voice mode"))
+        return 0
+    if InStr(name, "dictat")
+        return 3
+    if (InStr(name, "microphone") || InStr(name, "speech to text"))
+        return 2
+    if (InStr(name, "record") || InStr(name, "voice"))
+        return 1
+    return 0
+}
+
+
+; Two quick taps of Caps Lock or Control (no other key in between) start dictation:
+; Claude's own mic on Claude.ai / the Claude app, Windows voice typing everywhere else.
+DoubleTap(hk) {
+    static last := Map()
+    key := InStr(hk, "CapsLock") ? "CapsLock" : InStr(hk, "LControl") ? "LControl" : "RControl"
+    if (A_PriorKey != key) {        ; key was used in a shortcut like Ctrl+C: not a tap
+        last[key] := 0
         return
     }
-    if (last && A_TickCount - last < 400) {
-        last := 0
-        Send("#h")
+    prev := last.Has(key) ? last[key] : 0
+    if (prev && A_TickCount - prev < 400) {
+        last[key] := 0
+        if IsClaudeWindow()
+            ClaudeDictate()
+        else
+            Send("#h")
     } else {
-        last := A_TickCount
+        last[key] := A_TickCount
     }
 }
 
@@ -650,7 +739,7 @@ BuildTrayMenu() {
     AddToggle(op, "⌃ Control + A/E/F/B/N/P/D/H/K Emacs text keys", "EmacsKeys", EMACS)
     AddToggle(op, "⌘-click = Ctrl-click", "CmdClick", CMD_CLICK)
     AddToggle(op, "Enter renames files in File Explorer (like Finder)", "EnterRenames", ENTER_RENAME)
-    AddToggle(op, "Press Control twice for voice typing (dictation)", "DoubleCtrlDictation", VOICE)
+    AddToggle(op, "Press Caps Lock or Control twice for dictation", "DoubleCtrlDictation", VOICE)
     tm.Add("Options", op)
 
     tm.Add()
@@ -722,7 +811,7 @@ EmacsKeys=0
 CmdClick=1
 ; 1 = Enter renames the selected file in File Explorer, like Finder (open with Command+Down)
 EnterRenames=0
-; 1 = press Control twice to start Windows voice typing (like macOS dictation)
+; 1 = press Caps Lock or Control twice for dictation (Claude's mic on Claude.ai, Windows voice typing elsewhere)
 DoubleCtrlDictation=1
 
 [Exclude]
