@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 ;@Ahk2Exe-SetName MacKeys for Windows
 ;@Ahk2Exe-SetDescription MacKeys for Windows - Mac keyboard shortcuts on Windows
-;@Ahk2Exe-SetVersion 1.3.0
+;@Ahk2Exe-SetVersion 1.3.1
 ;@Ahk2Exe-SetCopyright Copyright (c) 2026 Abhishek Agrawal
 #SingleInstance Force
 #UseHook True
@@ -19,7 +19,7 @@
 ; =============================================================================
 
 APP_NAME    := "MacKeys for Windows"
-APP_VERSION := "1.3.0"
+APP_VERSION := "1.3.1"
 INI         := A_ScriptDir "\MacKeysForWindows.ini"
 STARTUP_LNK := A_Startup "\" APP_NAME ".lnk"
 ENABLED_ITEM := "Enabled`tCtrl+Alt+Shift+M"
@@ -126,13 +126,12 @@ BuildTable() {
     Add("cmd+numpadadd", "^{NumpadAdd}", "Zoom in (numpad +)", "Common")
     Add("cmd+numpadsub", "^{NumpadSub}", "Zoom out (numpad −)", "Common")
 
-    ; ---- Screen zoom (macOS Accessibility Zoom → Windows Magnifier) ----
-    Add("cmd+opt+=", "#{=}", "Screen zoom in (Magnifier)", "System")
-    Add("cmd+opt+shift+=", "#{=}", "Screen zoom in (Magnifier)", "System")
-    Add("cmd+opt+-", "#{-}", "Screen zoom out (Magnifier)", "System")
-    Add("cmd+opt+numpadadd", "#{=}", "Screen zoom in (Magnifier)", "System")
-    Add("cmd+opt+numpadsub", "#{-}", "Screen zoom out (Magnifier)", "System")
-    Add("cmd+opt+8", ToggleMagnifier, "Turn screen zoom on/off", "System")
+    ; ---- Document zoom (⌥⌘+ / ⌥⌘−: zooms just the document, e.g. Google Docs) ----
+    Add("cmd+opt+=", "^!{=}", "Zoom the document only (not the whole page)", "Common")
+    Add("cmd+opt+shift+=", "^!{=}", "Zoom the document only (not the whole page)", "Common")
+    Add("cmd+opt+-", "^!{-}", "Zoom the document out (not the whole page)", "Common")
+    Add("cmd+opt+numpadadd", "^!{=}", "Zoom the document only (numpad +)", "Common")
+    Add("cmd+opt+numpadsub", "^!{-}", "Zoom the document out (numpad −)", "Common")
 
     ; ---- Text navigation ----
     Add("cmd+left", "{Home}", "Start of line", "Text")
@@ -498,12 +497,6 @@ CycleWindows(reverse) {
 
 LockPC(*) => DllCall("LockWorkStation")
 
-ToggleMagnifier(*) {
-    if ProcessExist("Magnify.exe")
-        Send("#{Esc}")
-    else
-        Send("#{=}")
-}
 
 ; Two quick taps of Control (with no other key in between) start Windows voice typing.
 DoubleCtrl(hk) {
