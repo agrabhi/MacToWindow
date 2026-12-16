@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 ;@Ahk2Exe-SetName MacKeys for Windows
 ;@Ahk2Exe-SetDescription MacKeys for Windows - Mac keyboard shortcuts on Windows
-;@Ahk2Exe-SetVersion 1.4.0
+;@Ahk2Exe-SetVersion 1.4.1
 ;@Ahk2Exe-SetCopyright Copyright (c) 2026 Abhishek Agrawal
 #SingleInstance Force
 #UseHook True
@@ -19,7 +19,7 @@
 ; =============================================================================
 
 APP_NAME    := "MacKeys for Windows"
-APP_VERSION := "1.4.0"
+APP_VERSION := "1.4.1"
 INI         := A_ScriptDir "\MacKeysForWindows.ini"
 STARTUP_LNK := A_Startup "\" APP_NAME ".lnk"
 ENABLED_ITEM := "Enabled`tCtrl+Alt+Shift+M"
@@ -570,9 +570,11 @@ ClickClaudeMic(hwnd) {
 
 ; How likely a button's accessible name is Claude's dictation (not voice mode) button
 MicScore(name) {
-    if (name = "" || InStr(name, "voice mode"))
+    if (name = "" || InStr(name, "voice mode") || InStr(name, "settings"))
         return 0
-    if InStr(name, "dictat")
+    if (name = "Dictate")                  ; Claude.ai's label for its mic button
+        return 4
+    if InStr(name, "dictat")               ; e.g. "Stop dictating" while it's listening
         return 3
     if (InStr(name, "microphone") || InStr(name, "speech to text"))
         return 2
