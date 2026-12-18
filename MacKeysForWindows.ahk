@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 ;@Ahk2Exe-SetName MacKeys for Windows
 ;@Ahk2Exe-SetDescription MacKeys for Windows - Mac keyboard shortcuts on Windows
-;@Ahk2Exe-SetVersion 1.4.1
+;@Ahk2Exe-SetVersion 1.4.2
 ;@Ahk2Exe-SetCopyright Copyright (c) 2026 Abhishek Agrawal
 #SingleInstance Force
 #UseHook True
@@ -19,7 +19,7 @@
 ; =============================================================================
 
 APP_NAME    := "MacKeys for Windows"
-APP_VERSION := "1.4.1"
+APP_VERSION := "1.4.2"
 INI         := A_ScriptDir "\MacKeysForWindows.ini"
 STARTUP_LNK := A_Startup "\" APP_NAME ".lnk"
 ENABLED_ITEM := "Enabled`tCtrl+Alt+Shift+M"
@@ -61,7 +61,7 @@ TERMINAL_KEYS := "ctvwfn"   ; Cmd+these become Ctrl+Shift+these inside terminals
 KEYMAP := Map("left", "Left", "right", "Right", "up", "Up", "down", "Down",
               "backspace", "Backspace", "delete", "Delete", "esc", "Escape",
               "space", "Space", "tab", "Tab", "enter", "Enter", "f3", "F3",
-              "lbutton", "LButton", "backtick", "``", "equals", "=", "minus", "-",
+              "lbutton", "LButton", "backtick", "SC029", "equals", "=", "minus", "-",
               "numpadadd", "NumpadAdd", "numpadsub", "NumpadSub")
 
 ENTRIES := []
@@ -486,13 +486,25 @@ CycleWindows(reverse) {
     for h in AppWindows(WinExist("A"))
         if (WinGetMinMax(h) != -1)
             list.Push(h)
-    if (list.Length < 2)
+    if (list.Length < 2) {
+        Flash("Only one open window of this app")
         return
+    }
     if reverse {
         WinMoveBottom(list[1])
-        WinActivate(list[2])
+        target := list[2]
     } else {
-        WinActivate(list[list.Length])
+        target := list[list.Length]
+    }
+    ForceActivate(target)
+}
+
+; WinActivate, with a fallback for when Windows refuses to change the foreground window
+ForceActivate(hwnd) {
+    try WinActivate(hwnd)
+    if !WinWaitActive(hwnd, , 0.3) {
+        DllCall("SwitchToThisWindow", "Ptr", hwnd, "Int", 1)
+        try WinActivate(hwnd)
     }
 }
 
